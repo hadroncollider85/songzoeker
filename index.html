@@ -219,13 +219,17 @@ function performSearch(){
     const words =
         query.split(/\s+/).filter(Boolean);
 
-    const matches =
-        songs.filter(song =>
+const matches =
+    songs
+        .filter(song =>
             words.every(word =>
                 song.search.includes(word)
             )
+        )
+        .sort((a, b) =>
+            Number(b.code) - Number(a.code)
         );
-
+    
     infoDiv.textContent =
         matches.length + " resultaat/resultaten gevonden";
 
