@@ -3,71 +3,89 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
 <title>Songzoeker</title>
 
 <style>
 
 body{
-    font-family: Arial, Helvetica, sans-serif;
-    max-width: 1000px;
-    margin: 30px auto;
-    padding: 20px;
+    font-family:Arial,Helvetica,sans-serif;
+    max-width:1000px;
+    margin:30px auto;
+    padding:20px;
 }
 
 h1{
-    margin-bottom: 15px;
+    margin-bottom:10px;
+}
+
+.toolbar{
+    margin-bottom:15px;
+}
+
+button{
+    padding:8px 15px;
+    margin-right:8px;
+    cursor:pointer;
 }
 
 #search{
-    width: 100%;
-    padding: 12px;
-    font-size: 18px;
-    box-sizing: border-box;
+    width:100%;
+    padding:12px;
+    font-size:18px;
+    box-sizing:border-box;
 }
 
 #info{
-    margin-top: 12px;
-    color: #666;
+    margin-top:12px;
+    color:#666;
 }
 
-#results{
-    margin-top: 20px;
+#results,
+#artistResults{
+    margin-top:20px;
 }
 
 .result{
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    padding: 6px 0;
-    border-bottom: 1px solid #ddd;
+    display:flex;
+    align-items:flex-start;
+    gap:12px;
+    padding:6px 0;
+    border-bottom:1px solid #ddd;
+}
+
+.result.selected{
+    background:#fff3b0;
 }
 
 .code{
-    flex: 0 0 70px;
-    text-align: right;
-    font-weight: bold;
-    color: #0066cc;
+    flex:0 0 70px;
+    text-align:right;
+    font-weight:bold;
+    color:#0066cc;
 }
 
 .song{
-    flex: 1;
-    min-width: 0;
-    word-break: break-word;
+    flex:1;
+    min-width:0;
+    word-break:break-word;
+}
+
+.song a{
+    text-decoration:none;
+    color:#000;
+}
+
+.song a:hover{
+    text-decoration:underline;
 }
 
 mark{
-    background: yellow;
-    padding: 0;
+    background:yellow;
 }
 
 #fileContainer{
-    margin-top: 15px;
-    display: none;
-}
-
-#csvFile{
-    margin-top: 8px;
+    margin-top:15px;
+    display:none;
 }
 
 </style>
@@ -75,6 +93,11 @@ mark{
 <body>
 
 <h1>Songzoeker</h1>
+
+<div class="toolbar">
+    <button id="showSongs">Songs</button>
+    <button id="showArtists">Artiesten</button>
+</div>
 
 <input
     id="search"
@@ -88,7 +111,7 @@ CSV laden...
 
 <div id="fileContainer">
     <p>
-        Automatisch laden van songlist.csv is niet gelukt.
+        Automatisch laden mislukt.
         Kies handmatig het CSV-bestand:
     </p>
 
@@ -97,28 +120,32 @@ CSV laden...
 
 <div id="results"></div>
 
+<div id="artistResults" style="display:none;"></div>
+
 <script>
 
 let songs = [];
+let singers = [];
+let selectedResult = null;
 
-async function loadDefaultCSV() {
+async function loadDefaultCSV(){
 
-    try {
+    try{
 
         const response = await fetch("songlist.csv");
 
-        if (!response.ok) {
-            throw new Error("CSV niet gevonden");
+        if(!response.ok){
+            throw new Error("songlist.csv niet gevonden");
         }
 
         const text = await response.text();
 
-        parseCSV(text);
+        parseSongs(text);
 
         document.getElementById('info').textContent =
             songs.length + " nummers geladen";
 
-    } catch(err) {
+    }catch(err){
 
         document.getElementById('info').textContent =
             "Automatisch laden mislukt.";
@@ -130,13 +157,32 @@ async function loadDefaultCSV() {
     }
 }
 
-function parseCSV(csvText){
+async function loadSingers(){
+
+    try{
+
+        const response = await fetch("singers.csv");
+
+        if(!response.ok) return;
+
+        const text = await response.text();
+
+        parseSingers(text);
+
+    }catch(err){
+
+        console.log(err);
+    }
+
+}
+
+function parseSongs(csvText){
 
     songs = [];
 
     const lines = csvText.split(/\r?\n/);
 
-    for(let i = 1; i < lines.length; i++){
+    for(let i=1;i<lines.length;i++){
 
         const line = lines[i].trim();
 
@@ -146,25 +192,73 @@ function parseCSV(csvText){
 
         if(parts.length < 2) continue;
 
-        const code = parts[0].replace(/"/g,"").trim();
+        const code =
+            parts[0].replace(/"/g,"").trim();
 
-        const song = parts[1].replace(/^"/,"").replace(/"$/,"").trim();
+        const song =
+            parts[1]
+                .replace(/^"/,"")
+                .replace(/"$/,"")
+                .trim();
 
         let year = "";
 
         if(parts.length >= 3){
-            year = parts[2].replace(/"/g,"").trim();
+
+            year =
+                parts[2]
+                    .replace(/"/g,"")
+                    .trim();
+
         }
 
         songs.push({
-            code: code,
-            song: song,
-            year: year,
+
+            code:code,
+            song:song,
+            year:year,
             search:
-                (
-                    song + " " + year
-                ).toLowerCase()
+                (song + " " + year)
+                .toLowerCase()
+
         });
+
+    }
+}
+
+function parseSingers(csvText){
+
+    singers = [];
+
+    const lines = csvText.split(/\r?\n/);
+
+    for(let i=1;i<lines.length;i++){
+
+        const line = lines[i].trim();
+
+        if(!line) continue;
+
+        const parts = line.split(";");
+
+        if(parts.length < 2) continue;
+
+        singers.push({
+
+            singer:
+                parts[0]
+                    .replace(/^"/,"")
+                    .replace(/"$/,"")
+                    .trim(),
+
+            count:
+                parseInt(
+                    parts[1]
+                        .replace(/"/g,"")
+                        .trim()
+                ) || 0
+
+        });
+
     }
 }
 
@@ -182,10 +276,17 @@ function highlight(text, words){
         if(!word) return;
 
         const regex =
-            new RegExp("(" + escapeRegex(word) + ")", "ig");
+            new RegExp(
+                "(" + escapeRegex(word) + ")",
+                "ig"
+            );
 
         result =
-            result.replace(regex, "<mark>$1</mark>");
+            result.replace(
+                regex,
+                "<mark>$1</mark>"
+            );
+
     });
 
     return result;
@@ -226,12 +327,16 @@ function performSearch(){
                     song.search.includes(word)
                 )
             )
-            .sort((a, b) =>
-                Number(b.code) - Number(a.code)
+            .sort(
+                (a,b) =>
+                    Number(b.code)
+                    -
+                    Number(a.code)
             );
 
     infoDiv.textContent =
-        matches.length + " resultaat/resultaten gevonden";
+        matches.length +
+        " resultaat/resultaten gevonden";
 
     let html = "";
 
@@ -241,26 +346,137 @@ function performSearch(){
 
             html += `
                 <div class="result">
-                    <div class="code">${song.code}</div>
+
+                    <div class="code">
+                        ${song.code}
+                    </div>
 
                     <div class="song">
                         ${highlight(song.song, words)}
                     </div>
+
                 </div>
             `;
+
         });
 
     if(matches.length > 100){
 
         html += `
-            <div style="margin-top:10px;color:#666;">
+            <div style="padding-top:12px;color:#666;">
                 Alleen de eerste 100 resultaten weergegeven.
             </div>
         `;
     }
 
     resultsDiv.innerHTML = html;
+
+    document.querySelectorAll('.result')
+        .forEach(row => {
+
+            row.addEventListener('click', function(){
+
+                if(selectedResult){
+                    selectedResult.classList.remove('selected');
+                }
+
+                this.classList.add('selected');
+
+                selectedResult = this;
+
+            });
+
+        });
 }
+
+function showArtists(){
+
+    document.getElementById('results').style.display =
+        'none';
+
+    document.getElementById('artistResults').style.display =
+        'block';
+
+    document.getElementById('info').textContent =
+        singers.length + " artiesten";
+
+    const div =
+        document.getElementById('artistResults');
+
+    let html = "";
+
+    singers
+        .sort((a,b) => b.count - a.count)
+        .forEach(item => {
+
+            const safeSinger =
+                item.singer
+                    .replace(/'/g,"\\'");
+
+            html += `
+
+            <div class="result">
+
+                <div class="code">
+                    ${item.count}
+                </div>
+
+                <div class="song">
+
+                    <a href="#"
+                       onclick="searchArtist('${safeSinger}');return false;">
+
+                        ${item.singer}
+
+                    </a>
+
+                </div>
+
+            </div>
+
+            `;
+
+        });
+
+    div.innerHTML = html;
+}
+
+function searchArtist(name){
+
+    document.getElementById('artistResults').style.display =
+        'none';
+
+    document.getElementById('results').style.display =
+        'block';
+
+    document.getElementById('search').value =
+        name;
+
+    performSearch();
+
+    window.scrollTo({
+        top:0,
+        behavior:'smooth'
+    });
+}
+
+document
+    .getElementById('showArtists')
+    .addEventListener('click', showArtists);
+
+document
+    .getElementById('showSongs')
+    .addEventListener('click', function(){
+
+        document.getElementById('artistResults').style.display =
+            'none';
+
+        document.getElementById('results').style.display =
+            'block';
+
+        performSearch();
+
+    });
 
 document
     .getElementById('search')
@@ -278,18 +494,21 @@ document
 
         reader.onload = function(e){
 
-            parseCSV(e.target.result);
+            parseSongs(e.target.result);
 
             document.getElementById('info').textContent =
                 songs.length + " nummers geladen";
 
             performSearch();
+
         };
 
         reader.readAsText(file);
+
     });
 
 loadDefaultCSV();
+loadSingers();
 
 </script>
 
