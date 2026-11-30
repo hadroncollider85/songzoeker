@@ -95,8 +95,7 @@ mark{
 <h1>Songzoeker</h1>
 
 <div class="toolbar">
-    <button id="showSongs">Songs</button>
-    <button id="showArtists">Artiesten</button>
+    <button id="showArtists">Artiestenlijst</button>
 </div>
 
 <input
@@ -398,7 +397,8 @@ function showArtists(){
         'block';
 
     document.getElementById('info').textContent =
-        singers.length + " artiesten";
+        singers.length +
+        " artiesten | klik een artiest aan";
 
     const div =
         document.getElementById('artistResults');
@@ -449,8 +449,10 @@ function searchArtist(name){
     document.getElementById('results').style.display =
         'block';
 
-    document.getElementById('search').value =
-        name;
+    const searchBox =
+        document.getElementById('search');
+
+    searchBox.value = name;
 
     performSearch();
 
@@ -458,25 +460,19 @@ function searchArtist(name){
         top:0,
         behavior:'smooth'
     });
+
+    searchBox.focus();
+
+    searchBox.setSelectionRange(
+        searchBox.value.length,
+        searchBox.value.length
+    );
+
 }
 
 document
     .getElementById('showArtists')
     .addEventListener('click', showArtists);
-
-document
-    .getElementById('showSongs')
-    .addEventListener('click', function(){
-
-        document.getElementById('artistResults').style.display =
-            'none';
-
-        document.getElementById('results').style.display =
-            'block';
-
-        performSearch();
-
-    });
 
 document
     .getElementById('search')
