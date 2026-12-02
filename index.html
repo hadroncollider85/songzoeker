@@ -96,6 +96,7 @@ mark{
 
 <div class="toolbar">
     <button id="showArtists">Artiestenlijst</button>
+    <button id="showTagalog">Tagalog</button>
 </div>
 
 <input
@@ -120,12 +121,16 @@ CSV laden...
 <div id="results"></div>
 
 <div id="artistResults" style="display:none;"></div>
+<div id="tagalogResults" style="display:none;"></div>
 
 <script>
 
 let songs = [];
 let singers = [];
+let tagalog = [];
+
 let selectedResult = null;
+
 
 async function loadDefaultCSV(){
 
@@ -171,6 +176,64 @@ async function loadSingers(){
     }catch(err){
 
         console.log(err);
+    }
+
+}
+
+async function loadTagalog(){
+
+    try{
+
+        const response = await fetch("tagalog.csv");
+
+        if(!response.ok) return;
+
+        const text = await response.text();
+
+        parseTagalog(text);
+
+    }
+    catch(err){
+
+        console.log(err);
+
+    }
+
+}
+
+function parseTagalog(csvText){
+
+    tagalog = [];
+
+    const lines = csvText.split(/\r?\n/);
+
+    for(let i=1;i<lines.length;i++){
+
+        const line = lines[i].trim();
+
+        if(!line) continue;
+
+        const parts = line.split(";");
+
+        if(parts.length < 2) continue;
+
+        tagalog.push({
+
+            singer:
+                parts[0]
+                    .replace(/^"/,"")
+                    .replace(/"$/,"")
+                    .trim(),
+
+            count:
+                parseInt(
+                    parts[1]
+                        .replace(/"/g,"")
+                        .trim()
+                ) || 0
+
+        });
+
     }
 
 }
@@ -340,7 +403,7 @@ function performSearch(){
     let html = "";
 
     matches
-        .slice(0,100)
+        .slice(0,200)
         .forEach(song => {
 
             html += `
@@ -359,11 +422,11 @@ function performSearch(){
 
         });
 
-    if(matches.length > 100){
+    if(matches.length > 200){
 
         html += `
             <div style="padding-top:12px;color:#666;">
-                Alleen de eerste 100 resultaten weergegeven.
+                Alleen de eerste 200 resultaten weergegeven.
             </div>
         `;
     }
@@ -441,6 +504,115 @@ function showArtists(){
     div.innerHTML = html;
 }
 
+function showTagalog(){
+
+    document.getElementById('results').style.display =
+        'none';
+
+    document.getElementById('artistResults').style.display =
+        'none';
+
+    document.getElementById('tagalogResults').style.display =
+        'block';
+
+    document.getElementById('info').textContent =
+        tagalog.length +
+        " Tagalog-artiesten | klik een artiest aan";
+
+    const div =
+        document.getElementById('tagalogResults');
+
+    let html = "";
+
+    tagalog
+        .sort((a,b) => b.count - a.count)
+        .forEach(item => {
+
+            const safeSinger =
+                item.singer
+                    .replace(/'/g,"\\'");
+
+            html += `
+
+            <div class="result">
+
+                <div class="code">
+                    ${item.count}
+                </div>
+
+                <div class="song">
+
+                    <a href="#"
+                       onclick="searchArtist('${safeSinger}');return false;">
+
+                        ${item.singer}
+
+                    </a>
+
+                </div>
+
+            </div>
+
+            `;
+
+        });
+
+    div.innerHTML = html;
+}
+
+function filterTagalog(){
+
+    const query =
+        document.getElementById('search')
+            .value
+            .trim()
+            .toLowerCase();
+
+    const div =
+        document.getElementById('tagalogResults');
+
+    let html = '';
+
+    tagalog
+        .filter(item =>
+            item.singer
+                .toLowerCase()
+                .includes(query)
+        )
+        .sort((a,b)=>b.count-a.count)
+        .forEach(item=>{
+
+            const safeSinger =
+                item.singer
+                    .replace(/'/g,"\\'");
+
+            html += `
+
+                <div class="result">
+
+                    <div class="code">
+                        ${item.count}
+                    </div>
+
+                    <div class="song">
+
+                        <a href="#"
+                        onclick="searchArtist('${safeSinger}');return false;">
+
+                            ${item.singer}
+
+                        </a>
+
+                    </div>
+
+                </div>
+
+            `;
+        });
+
+    div.innerHTML = html;
+}
+
 function searchArtist(name){
 
     document.getElementById('artistResults').style.display =
@@ -456,6 +628,14 @@ function searchArtist(name){
 
     performSearch();
 
+    document.getElementById('artistResults').style.display =
+	    'none';
+
+	document.getElementById('tagalogResults').style.display =
+	    'none';
+
+	document.getElementById('results').style.display =
+    'block';
     window.scrollTo({
         top:0,
         behavior:'smooth'
@@ -475,8 +655,14 @@ document
     .addEventListener('click', showArtists);
 
 document
+    .getElementById('showTagalog')
+    .addEventListener('click', showTagalog);
+
+
+document
     .getElementById('search')
     .addEventListener('input', performSearch);
+
 
 document
     .getElementById('csvFile')
@@ -505,6 +691,7 @@ document
 
 loadDefaultCSV();
 loadSingers();
+loadTagalog();
 
 </script>
 
