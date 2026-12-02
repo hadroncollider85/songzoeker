@@ -372,7 +372,7 @@ function performSearch(){
             .trim()
             .toLowerCase();
 
-    ...
+
     const resultsDiv =
         document.getElementById('results');
 
@@ -570,58 +570,6 @@ function showTagalog(){
     div.innerHTML = html;
 }
 
-function filterTagalog(){
-
-    const query =
-        document.getElementById('search')
-            .value
-            .trim()
-            .toLowerCase();
-
-    const div =
-        document.getElementById('tagalogResults');
-
-    let html = '';
-
-    tagalog
-        .filter(item =>
-            item.singer
-                .toLowerCase()
-                .includes(query)
-        )
-        .sort((a,b)=>b.count-a.count)
-        .forEach(item=>{
-
-            const safeSinger =
-                item.singer
-                    .replace(/'/g,"\\'");
-
-            html += `
-
-                <div class="result">
-
-                    <div class="code">
-                        ${item.count}
-                    </div>
-
-                    <div class="song">
-
-                        <a href="#"
-                        onclick="searchArtist('${safeSinger}');return false;">
-
-                            ${item.singer}
-
-                        </a>
-
-                    </div>
-
-                </div>
-
-            `;
-        });
-
-    div.innerHTML = html;
-}
 
 function searchArtist(name){
 
