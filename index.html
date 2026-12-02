@@ -356,6 +356,15 @@ function highlight(text, words){
 
 function performSearch(){
 
+    document.getElementById('artistResults').style.display =
+        'none';
+
+    document.getElementById('tagalogResults').style.display =
+        'none';
+
+    document.getElementById('results').style.display =
+        'block';
+
     const query =
         document
             .getElementById('search')
@@ -363,6 +372,7 @@ function performSearch(){
             .trim()
             .toLowerCase();
 
+    ...
     const resultsDiv =
         document.getElementById('results');
 
