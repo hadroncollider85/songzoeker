@@ -448,13 +448,11 @@ function performSearch(){
 
             row.addEventListener('click', function(){
 
-                if(selectedResult){
-                    selectedResult.classList.remove('selected');
-                }
+                row.addEventListener('click', function(){
 
-                this.classList.add('selected');
+    this.classList.toggle('selected');
 
-                selectedResult = this;
+});
 
             });
 
