@@ -268,10 +268,8 @@ function parseSongs(csvText){
 
             code:code,
             song:song,
-            year:year,
             search:
-                (song + " " + year)
-                .toLowerCase()
+                song.toLowerCase()
 
         });
 
