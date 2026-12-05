@@ -263,16 +263,6 @@ function parseSongs(csvText){
                 .replace(/"$/,"")
                 .trim();
 
-        let year = "";
-
-        if(parts.length >= 3){
-
-            year =
-                parts[2]
-                    .replace(/"/g,"")
-                    .trim();
-
-        }
 
         songs.push({
 
