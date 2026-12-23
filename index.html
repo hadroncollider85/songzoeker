@@ -1,643 +1,270 @@
 <!DOCTYPE html>
 <html lang="nl">
-<head>
+<head><meta name="MSRAI_Label_c3feb43e-95d4-42a1-ae97-85d136991a95_AI_Disclosure" content="Made with AI">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Songzoeker</title>
-
 <style>
-
-body{
-    font-family:Arial,Helvetica,sans-serif;
-    max-width:1000px;
-    margin:30px auto;
-    padding:20px;
-}
-
-h1{
-    margin-bottom:10px;
-}
-
-.toolbar{
-    margin-bottom:15px;
-}
-
-button{
-    padding:8px 15px;
-    margin-right:8px;
-    cursor:pointer;
-}
-
-#search{
-    width:100%;
-    padding:12px;
-    font-size:18px;
-    box-sizing:border-box;
-}
-
-#info{
-    margin-top:12px;
-    color:#666;
-}
-
-#results,
-#artistResults{
-    margin-top:20px;
-}
-
-.result{
-    display:flex;
-    align-items:flex-start;
-    gap:12px;
-    padding:6px 0;
-    border-bottom:1px solid #ddd;
-}
-
-.result.selected{
-    background:#fff3b0;
-}
-
-.code{
-    flex:0 0 70px;
-    text-align:right;
-    font-weight:bold;
-    color:#0066cc;
-}
-
-.song{
-    flex:1;
-    min-width:0;
-    word-break:break-word;
-}
-
-.song a{
-    text-decoration:none;
-    color:#000;
-}
-
-.song a:hover{
-    text-decoration:underline;
-}
-
-mark{
-    background:yellow;
-}
-
-#fileContainer{
-    margin-top:15px;
-    display:none;
-}
-
+body { font-family:Arial,Helvetica,sans-serif; max-width:1000px; margin:30px auto; padding:20px; }
+h1 { margin-bottom:10px; }
+.toolbar { margin-bottom:15px; display:flex; gap:8px; flex-wrap:wrap; }
+button { padding:8px 15px; cursor:pointer; }
+#search { width:100%; padding:12px; font-size:18px; box-sizing:border-box; }
+#info { margin-top:12px; color:#555; }
+#results,#artistResults,#tagalogResults { margin-top:20px; }
+.result { display:flex; align-items:flex-start; gap:12px; padding:6px 0; border-bottom:1px solid #ddd; }
+.result.selected { background:#fff3b0; }
+.result.song-row { cursor:pointer; }
+.code { flex:0 0 70px; text-align:right; font-weight:bold; color:#0066cc; }
+.song { flex:1; min-width:0; overflow-wrap:anywhere; }
+.song a { text-decoration:none; color:inherit; }
+.song a:hover { text-decoration:underline; }
+mark { background:yellow; padding:0; }
+#fileContainer { margin-top:15px; display:none; }
+#backToTop { position:fixed; right:20px; bottom:20px; z-index:10; display:none; background:#0066cc; color:white; border:0; border-radius:24px; padding:12px 17px; box-shadow:0 2px 8px #0004; }
+#backToTop:focus-visible,button:focus-visible,a:focus-visible,input:focus-visible { outline:3px solid #e99c00; outline-offset:2px; }
+#loadSentinel { height:1px; }
+@media(max-width:480px) { body { margin:10px auto; padding:12px; } .code { flex-basis:55px; } .result { gap:9px; } #backToTop { right:12px; bottom:12px; } }
 </style>
 </head>
 <body>
-
-<h1>Songzoeker</h1>
-
+<h1 id="top">Songzoeker</h1>
 <div class="toolbar">
-    <button id="showArtists">Artiestenlijst</button>
-    <button id="showTagalog">Tagalog</button>
+  <button type="button" id="showArtists">Artiestenlijst</button>
+  <button type="button" id="showTagalog">Tagalog</button>
+  <button type="button" id="showAll">Alle nummers</button>
 </div>
-
-<input
-    id="search"
-    type="text"
-    placeholder="Typ titel, artiest, jaar of meerdere zoekwoorden..."
-    autocomplete="off">
-
-<div id="info">
-CSV laden...
-</div>
-
+<input id="search" type="text" placeholder="Typ titel, artiest of meerdere zoekwoorden..." autocomplete="off" aria-label="Zoek in alle nummers">
+<div id="info" role="status" aria-live="polite">CSV laden...</div>
 <div id="fileContainer">
-    <p>
-        Automatisch laden mislukt.
-        Kies handmatig het CSV-bestand:
-    </p>
-
-    <input type="file" id="csvFile" accept=".csv">
+  <p>Automatisch laden van songlist.csv is mislukt. Kies handmatig het CSV-bestand:</p>
+  <input type="file" id="csvFile" accept=".csv,text/csv">
 </div>
-
 <div id="results"></div>
-
 <div id="artistResults" style="display:none;"></div>
 <div id="tagalogResults" style="display:none;"></div>
-
+<div id="loadSentinel" aria-hidden="true"></div>
+<button type="button" id="backToTop" aria-label="Terug naar boven">↑ Naar boven</button>
 <script>
-
+'use strict';
 let songs = [];
 let singers = [];
 let tagalog = [];
+let view = 'songs';
+let allSorted = [];
+let allShown = 0;
+const batchSize = 200;
+const selectedCodes = new Set();
+const resultsDiv = document.getElementById('results');
+const infoDiv = document.getElementById('info');
+const searchBox = document.getElementById('search');
+const artistDiv = document.getElementById('artistResults');
+const tagalogDiv = document.getElementById('tagalogResults');
+const sentinel = document.getElementById('loadSentinel');
 
-let selectedResult = null;
-
-
-async function loadDefaultCSV(){
-
-    try{
-
-        const response = await fetch("songlist.csv");
-
-        if(!response.ok){
-            throw new Error("songlist.csv niet gevonden");
+function parseCSV(text) {
+    // Verwerkt puntkomma's binnen aanhalingstekens en dubbele aanhalingstekens.
+    const rows = [];
+    let row = [], field = '', quoted = false;
+    text = text.replace(/^\uFEFF/, '');
+    for (let i = 0; i < text.length; i++) {
+        const c = text[i];
+        if (c === '"') {
+            if (quoted && text[i+1] === '"') { field += '"'; i++; }
+            else quoted = !quoted;
+        } else if (c === ';' && !quoted) {
+            row.push(field); field = '';
+        } else if ((c === '\n' || c === '\r') && !quoted) {
+            if (c === '\r' && text[i+1] === '\n') i++;
+            row.push(field);
+            if (row.some(v => v.trim() !== '')) rows.push(row);
+            row = []; field = '';
+        } else field += c;
+    }
+    row.push(field);
+    if (row.some(v => v.trim() !== '')) rows.push(row);
+    return rows;
+}
+function parseSongs(text) {
+    songs = parseCSV(text).slice(1).filter(r => r.length >= 2 && /^\d+$/.test(r[0].trim())).map(r => ({
+        code:r[0].trim(), song:r[1].trim(), search:r[1].trim().toLowerCase()
+    }));
+    allSorted = [];
+}
+function parseSingers(text) {
+    return parseCSV(text).slice(1).filter(r => r.length >= 2 && r[0].trim()).map(r => ({
+        singer:r[0].trim(), count:Number.parseInt(r[1],10) || 0
+    }));
+}
+async function loadDefaultCSV() {
+    try {
+        const response = await fetch('songlist.csv');
+        if (!response.ok) throw new Error('songlist.csv: HTTP ' + response.status);
+        parseSongs(await response.text());
+        document.getElementById('fileContainer').style.display = 'none';
+        if (view === 'all') showAll();
+        else if (view === 'songs') performSearch();
+    } catch (err) {
+        console.error(err);
+        infoDiv.textContent = 'Automatisch laden mislukt.';
+        document.getElementById('fileContainer').style.display = 'block';
+    }
+}
+async function loadSingers() {
+    try {
+        const response = await fetch('singers.csv');
+        if (!response.ok) throw new Error('singers.csv: HTTP ' + response.status);
+        singers = parseSingers(await response.text());
+        if (view === 'artists') showArtists();
+    } catch (err) { console.error(err); }
+}
+async function loadTagalog() {
+    try {
+        const response = await fetch('tagalog.csv');
+        if (!response.ok) throw new Error('tagalog.csv: HTTP ' + response.status);
+        tagalog = parseSingers(await response.text());
+        if (view === 'tagalog') showTagalog();
+    } catch (err) { console.error(err); }
+}
+function setView(next) {
+    view = next;
+    resultsDiv.style.display = (next === 'songs' || next === 'all') ? 'block' : 'none';
+    artistDiv.style.display = next === 'artists' ? 'block' : 'none';
+    tagalogDiv.style.display = next === 'tagalog' ? 'block' : 'none';
+    sentinel.style.display = next === 'all' ? 'block' : 'none';
+}
+function makeSongRow(item, words=[]) {
+    const row = document.createElement('div');
+    row.className = 'result song-row';
+    row.tabIndex = 0;
+    row.setAttribute('role','button');
+    row.setAttribute('aria-pressed', selectedCodes.has(item.code) ? 'true' : 'false');
+    if (selectedCodes.has(item.code)) row.classList.add('selected');
+    const code = document.createElement('div');
+    code.className = 'code'; code.textContent = item.code;
+    const title = document.createElement('div');
+    title.className = 'song';
+    const terms = [...new Set(words.filter(Boolean))].sort((a,b) => b.length-a.length);
+    if (!terms.length) title.textContent = item.song;
+    else {
+        const regex = new RegExp(terms.map(escapeRegex).join('|'), 'gi');
+        let last = 0, match;
+        while ((match = regex.exec(item.song)) !== null) {
+            title.append(document.createTextNode(item.song.slice(last, match.index)));
+            const mark = document.createElement('mark'); mark.textContent = match[0]; title.append(mark);
+            last = regex.lastIndex;
         }
-
-        const text = await response.text();
-
-        parseSongs(text);
-
-        document.getElementById('info').textContent =
-            songs.length + " nummers geladen";
-
-    }catch(err){
-
-        document.getElementById('info').textContent =
-            "Automatisch laden mislukt.";
-
-        document.getElementById('fileContainer').style.display =
-            "block";
-
-        console.log(err);
+        title.append(document.createTextNode(item.song.slice(last)));
     }
-}
-
-async function loadSingers(){
-
-    try{
-
-        const response = await fetch("singers.csv");
-
-        if(!response.ok) return;
-
-        const text = await response.text();
-
-        parseSingers(text);
-
-    }catch(err){
-
-        console.log(err);
+    row.append(code,title);
+    function toggle() {
+        if (selectedCodes.has(item.code)) selectedCodes.delete(item.code);
+        else selectedCodes.add(item.code);
+        row.classList.toggle('selected',selectedCodes.has(item.code));
+        row.setAttribute('aria-pressed',String(selectedCodes.has(item.code)));
     }
-
+    row.addEventListener('click',toggle);
+    row.addEventListener('keydown',e => { if(e.key==='Enter'||e.key===' ') {e.preventDefault();toggle();} });
+    return row;
 }
-
-async function loadTagalog(){
-
-    try{
-
-        const response = await fetch("tagalog.csv");
-
-        if(!response.ok) return;
-
-        const text = await response.text();
-
-        parseTagalog(text);
-
+function escapeRegex(s) { return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); }
+function performSearch() {
+    setView('songs');
+    const query = searchBox.value.trim().toLowerCase();
+    resultsDiv.replaceChildren();
+    if (!query) { infoDiv.textContent = songs.length + ' nummers geladen'; return; }
+    const words = query.split(/\s+/).filter(Boolean);
+    const matches = songs.filter(s => words.every(w => s.search.includes(w)))
+        .sort((a,b) => Number(b.code)-Number(a.code));
+    infoDiv.textContent = matches.length + ' resultaat/resultaten gevonden';
+    const fragment = document.createDocumentFragment();
+    matches.slice(0,200).forEach(s => fragment.append(makeSongRow(s,words)));
+    if (matches.length > 200) {
+        const notice = document.createElement('div');
+        notice.style.cssText = 'padding-top:12px;color:#666';
+        notice.textContent = 'Alleen de eerste 200 resultaten weergegeven.';
+        fragment.append(notice);
     }
-    catch(err){
-
-        console.log(err);
-
-    }
-
+    resultsDiv.append(fragment);
 }
-
-function parseTagalog(csvText){
-
-    tagalog = [];
-
-    const lines = csvText.split(/\r?\n/);
-
-    for(let i=1;i<lines.length;i++){
-
-        const line = lines[i].trim();
-
-        if(!line) continue;
-
-        const parts = line.split(";");
-
-        if(parts.length < 2) continue;
-
-        tagalog.push({
-
-            singer:
-                parts[0]
-                    .replace(/^"/,"")
-                    .replace(/"$/,"")
-                    .trim(),
-
-            count:
-                parseInt(
-                    parts[1]
-                        .replace(/"/g,"")
-                        .trim()
-                ) || 0
-
-        });
-
-    }
-
+function sortAllSongs(a,b) {
+    const x = Number(a.code), y = Number(b.code);
+    const gx = x < 90000 ? 0 : 1;
+    const gy = y < 90000 ? 0 : 1;
+    return gx - gy || y - x;
 }
-
-function parseSongs(csvText){
-
-    songs = [];
-
-    const lines = csvText.split(/\r?\n/);
-
-    for(let i=1;i<lines.length;i++){
-
-        const line = lines[i].trim();
-
-        if(!line) continue;
-
-        const parts = line.split(";");
-
-        if(parts.length < 2) continue;
-
-        const code =
-            parts[0].replace(/"/g,"").trim();
-
-        const song =
-            parts[1]
-                .replace(/^"/,"")
-                .replace(/"$/,"")
-                .trim();
-
-
-        songs.push({
-
-            code:code,
-            song:song,
-            search:
-                song.toLowerCase()
-
-        });
-
-    }
+function showAll() {
+    setView('all');
+    if (!allSorted.length) allSorted = [...songs].sort(sortAllSongs);
+    resultsDiv.replaceChildren();
+    allShown = 0;
+    appendAllBatch();
 }
-
-function parseSingers(csvText){
-
-    singers = [];
-
-    const lines = csvText.split(/\r?\n/);
-
-    for(let i=1;i<lines.length;i++){
-
-        const line = lines[i].trim();
-
-        if(!line) continue;
-
-        const parts = line.split(";");
-
-        if(parts.length < 2) continue;
-
-        singers.push({
-
-            singer:
-                parts[0]
-                    .replace(/^"/,"")
-                    .replace(/"$/,"")
-                    .trim(),
-
-            count:
-                parseInt(
-                    parts[1]
-                        .replace(/"/g,"")
-                        .trim()
-                ) || 0
-
-        });
-
-    }
+function appendAllBatch() {
+    if (view !== 'all' || allShown >= allSorted.length) return;
+    const next = Math.min(allShown + batchSize, allSorted.length);
+    const fragment = document.createDocumentFragment();
+    for (let i=allShown; i<next; i++) fragment.append(makeSongRow(allSorted[i]));
+    resultsDiv.append(fragment);
+    allShown = next;
+    infoDiv.textContent = allShown + ' van ' + allSorted.length + ' nummers weergegeven';
 }
-
-function escapeRegex(text){
-
-    return text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-}
-
-function highlight(text, words){
-
-    let result = text;
-
-    words.forEach(word => {
-
-        if(!word) return;
-
-        const regex =
-            new RegExp(
-                "(" + escapeRegex(word) + ")",
-                "ig"
-            );
-
-        result =
-            result.replace(
-                regex,
-                "<mark>$1</mark>"
-            );
-
+function renderSingerList(items, container, label, nextView) {
+    setView(nextView);
+    container.replaceChildren();
+    infoDiv.textContent = items.length + ' ' + label + ' | klik een artiest aan';
+    const fragment = document.createDocumentFragment();
+    [...items].sort((a,b) => b.count-a.count).forEach(item => {
+        const row = document.createElement('div'); row.className = 'result';
+        const count = document.createElement('div'); count.className = 'code'; count.textContent = item.count;
+        const title = document.createElement('div'); title.className = 'song';
+        const link = document.createElement('a'); link.href = '#'; link.textContent = item.singer;
+        link.addEventListener('click', e => { e.preventDefault(); searchArtist(item.singer); });
+        title.append(link); row.append(count,title); fragment.append(row);
     });
-
-    return result;
+    container.append(fragment);
 }
-
-function performSearch(){
-
-    document.getElementById('artistResults').style.display =
-        'none';
-
-    document.getElementById('tagalogResults').style.display =
-        'none';
-
-    document.getElementById('results').style.display =
-        'block';
-
-    const query =
-        document
-            .getElementById('search')
-            .value
-            .trim()
-            .toLowerCase();
-
-
-    const resultsDiv =
-        document.getElementById('results');
-
-    const infoDiv =
-        document.getElementById('info');
-
-    if(query === ""){
-
-        resultsDiv.innerHTML = "";
-
-        infoDiv.textContent =
-            songs.length + " nummers geladen";
-
-        return;
-    }
-
-    const words =
-        query.split(/\s+/).filter(Boolean);
-
-    const matches =
-        songs
-            .filter(song =>
-                words.every(word =>
-                    song.search.includes(word)
-                )
-            )
-            .sort(
-                (a,b) =>
-                    Number(b.code)
-                    -
-                    Number(a.code)
-            );
-
-    infoDiv.textContent =
-        matches.length +
-        " resultaat/resultaten gevonden";
-
-    let html = "";
-
-    matches
-        .slice(0,200)
-        .forEach(song => {
-
-            html += `
-                <div class="result">
-
-                    <div class="code">
-                        ${song.code}
-                    </div>
-
-                    <div class="song">
-                        ${highlight(song.song, words)}
-                    </div>
-
-                </div>
-            `;
-
-        });
-
-    if(matches.length > 200){
-
-        html += `
-            <div style="padding-top:12px;color:#666;">
-                Alleen de eerste 200 resultaten weergegeven.
-            </div>
-        `;
-    }
-
-    resultsDiv.innerHTML = html;
-
-    document.querySelectorAll('.result')
-        .forEach(row => {
-
-            row.addEventListener('click', function(){
-
-                row.addEventListener('click', function(){
-
-    this.classList.toggle('selected');
-
-});
-
-            });
-
-        });
-}
-
-function showArtists(){
-
-    document.getElementById('results').style.display =
-        'none';
-
-    document.getElementById('artistResults').style.display =
-        'block';
-
-    document.getElementById('info').textContent =
-        singers.length +
-        " artiesten | klik een artiest aan";
-
-    const div =
-        document.getElementById('artistResults');
-
-    let html = "";
-
-    singers
-        .sort((a,b) => b.count - a.count)
-        .forEach(item => {
-
-            const safeSinger =
-                item.singer
-                    .replace(/'/g,"\\'");
-
-            html += `
-
-            <div class="result">
-
-                <div class="code">
-                    ${item.count}
-                </div>
-
-                <div class="song">
-
-                    <a href="#"
-                       onclick="searchArtist('${safeSinger}');return false;">
-
-                        ${item.singer}
-
-                    </a>
-
-                </div>
-
-            </div>
-
-            `;
-
-        });
-
-    div.innerHTML = html;
-}
-
-function showTagalog(){
-
-    document.getElementById('results').style.display =
-        'none';
-
-    document.getElementById('artistResults').style.display =
-        'none';
-
-    document.getElementById('tagalogResults').style.display =
-        'block';
-
-    document.getElementById('info').textContent =
-        tagalog.length +
-        " Tagalog-artiesten | klik een artiest aan";
-
-    const div =
-        document.getElementById('tagalogResults');
-
-    let html = "";
-
-    tagalog
-        .sort((a,b) => b.count - a.count)
-        .forEach(item => {
-
-            const safeSinger =
-                item.singer
-                    .replace(/'/g,"\\'");
-
-            html += `
-
-            <div class="result">
-
-                <div class="code">
-                    ${item.count}
-                </div>
-
-                <div class="song">
-
-                    <a href="#"
-                       onclick="searchArtist('${safeSinger}');return false;">
-
-                        ${item.singer}
-
-                    </a>
-
-                </div>
-
-            </div>
-
-            `;
-
-        });
-
-    div.innerHTML = html;
-}
-
-
-function searchArtist(name){
-
-    document.getElementById('artistResults').style.display =
-        'none';
-
-    document.getElementById('results').style.display =
-        'block';
-
-    const searchBox =
-        document.getElementById('search');
-
+function showArtists() { renderSingerList(singers,artistDiv,'artiesten','artists'); }
+function showTagalog() { renderSingerList(tagalog,tagalogDiv,'Tagalog-artiesten','tagalog'); }
+function searchArtist(name) {
     searchBox.value = name;
-
     performSearch();
-
-    document.getElementById('artistResults').style.display =
-	    'none';
-
-	document.getElementById('tagalogResults').style.display =
-	    'none';
-
-	document.getElementById('results').style.display =
-    'block';
-    window.scrollTo({
-        top:0,
-        behavior:'smooth'
-    });
-
-    searchBox.focus();
-
-    searchBox.setSelectionRange(
-        searchBox.value.length,
-        searchBox.value.length
-    );
-
+    window.scrollTo({top:0,behavior:'smooth'});
+    searchBox.focus({preventScroll:true});
+    searchBox.setSelectionRange(name.length,name.length);
 }
-
-document
-    .getElementById('showArtists')
-    .addEventListener('click', showArtists);
-
-document
-    .getElementById('showTagalog')
-    .addEventListener('click', showTagalog);
-
-
-document
-    .getElementById('search')
-    .addEventListener('input', performSearch);
-
-
-document
-    .getElementById('csvFile')
-    .addEventListener('change', function(event){
-
-        const file = event.target.files[0];
-
-        if(!file) return;
-
-        const reader = new FileReader();
-
-        reader.onload = function(e){
-
-            parseSongs(e.target.result);
-
-            document.getElementById('info').textContent =
-                songs.length + " nummers geladen";
-
-            performSearch();
-
-        };
-
-        reader.readAsText(file);
-
-    });
-
+const backToTop = document.getElementById('backToTop');
+function updateBackButton() { backToTop.style.display = window.scrollY > 350 ? 'block' : 'none'; }
+window.addEventListener('scroll',updateBackButton,{passive:true});
+backToTop.addEventListener('click',() => { window.scrollTo({top:0,behavior:'smooth'}); });
+const observer = new IntersectionObserver(entries => {
+    if (entries.some(e=>e.isIntersecting) && view === 'all') appendAllBatch();
+},{rootMargin:'600px 0px'});
+observer.observe(sentinel);
+// Als het scherm erg hoog is, laad door tot de onderkant gevuld is.
+function fillViewport() {
+    if (view !== 'all') return;
+    if (allShown < allSorted.length && document.documentElement.scrollHeight <= window.innerHeight + 650) {
+        appendAllBatch();
+        requestAnimationFrame(fillViewport);
+    }
+}
+document.getElementById('showAll').addEventListener('click',() => { showAll(); fillViewport(); });
+document.getElementById('showArtists').addEventListener('click',showArtists);
+document.getElementById('showTagalog').addEventListener('click',showTagalog);
+searchBox.addEventListener('input',performSearch);
+document.getElementById('csvFile').addEventListener('change',async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+        parseSongs(await file.text());
+        document.getElementById('fileContainer').style.display = 'none';
+        performSearch();
+    } catch(err) { console.error(err); infoDiv.textContent = 'Kon CSV niet lezen.'; }
+});
 loadDefaultCSV();
 loadSingers();
 loadTagalog();
-
 </script>
-
 </body>
 </html>
