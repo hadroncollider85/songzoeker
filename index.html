@@ -188,10 +188,7 @@ function performSearch() {
     resultsDiv.append(fragment);
 }
 function sortAllSongs(a,b) {
-    const x = Number(a.code), y = Number(b.code);
-    const gx = x < 90000 ? 0 : 1;
-    const gy = y < 90000 ? 0 : 1;
-    return gx - gy || y - x;
+    return Number(b.code) - Number(a.code);
 }
 function showAll() {
     setView('all');
